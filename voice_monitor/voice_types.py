@@ -20,3 +20,8 @@ class GenderChoices(models.TextChoices):
     FEMALE = 'F', _("Female")
     MALE = 'M', _("Male")
     UNSURE = 'U', _("Unsure")
+
+# Feature 5: Gender =================
+class SourceChoices(models.TextChoices):
+    UPLOADED = 'U', _("Uploaded")
+    TRUSTED = 'T', _("Trusted")

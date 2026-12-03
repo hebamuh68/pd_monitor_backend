@@ -6,6 +6,7 @@ __pycache__/
 
 # Local voice dataset (not for public repo)
 voice_monitor/HC_AH/
+media/
 
 # Generated OpenAPI schema
 schema.yml
