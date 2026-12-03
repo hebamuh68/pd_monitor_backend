@@ -1,12 +1,15 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
+from .models import PdVoice, HcVoice
+from .voice_types import SourceChoices, GenderChoices
 
 import parselmouth                    # Voice analysis library (Python wrapper for Praat)
 from parselmouth.praat import call    # For jitter/shimmer calculations
 import pandas as pd                   # Data manipulation
 import numpy as np                    # Numerical operations
 
+import tempfile
 
 """
 Voice Feature Extraction for Parkinson's Disease Detection
@@ -108,9 +111,9 @@ class VoiceMonitorViews():
         # Choose max_frequency based on pitch
         # Male voices typically < 165 Hz, Female > 165 Hz
         if mean_pitch < 165:
-            estimated_sex = "male"
+            estimated_sex = "M"
         else:
-            estimated_sex = "female"
+            estimated_sex = "F"
         
         return estimated_sex
 
@@ -123,8 +126,13 @@ class VoiceMonitorAPI(APIView):
     
     def post(self, request, format=None):
 
-        self.audio = request.data.get('audio')
-        self.parsed_voice = parselmouth.Sound(self.audio)
+        self.voice = request.FILES['voice']
+
+        with tempfile.NamedTemporaryFile(suffix='.wav') as tmp:
+            for chunk in self.voice.chunks():
+                tmp.write(chunk)
+            tmp.flush()
+            self.parsed_voice = parselmouth.Sound(tmp.name)
 
         views_obj = VoiceMonitorViews(self.parsed_voice)
 
@@ -134,6 +142,24 @@ class VoiceMonitorAPI(APIView):
         hnr = views_obj.extract_HNR_mean()
         gender = views_obj.check_male_female()
 
-        data = {'pitch': pitch, 'jitter':jitter, 'shimmer':shimmer, 'hnr':hnr, 'gender':gender}
+        # decideing which table to save the data at
+        if jitter > .01 and shimmer > .038 and hnr < 20:
+            Model = PdVoice 
+            result = "PD"
+        else: 
+            Model = HcVoice
+            result = "HC"
+        # saving the data in db
+        Model.objects.create(
+            voice = self.voice,
+            source = SourceChoices.UPLOADED,
+            pitch = pitch, 
+            jitter = jitter, 
+            shimmer = shimmer, 
+            hnr = hnr, 
+            gender = gender,
+        )
 
+        # sending the data back to frontend
+        data = {'pitch': pitch, 'jitter':jitter, 'shimmer':shimmer, 'hnr':hnr, 'gender':gender, 'result':result}
         return Response(data)
